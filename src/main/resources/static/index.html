@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>My Applications</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap');
+        :root { --bg: #faf5ff; --panel: #f0e6fd; --card: white; --text: #2a1a45; }
+        body.dark { --bg: #150d24; --panel: #231638; --card: #2f1f4a; --text: #f3e8ff; }
+        body { margin: 0; padding-bottom: 30px; font-family: 'Poppins', 'Segoe UI', sans-serif; font-size: 18px; background: var(--bg); color: var(--text); text-align: center; }
+        header { padding: 35px 20px; color: white; background: linear-gradient(120deg, #6d28d9, #db2777); }
+        h1 { margin: 0; font-size: 42px; }
+        header a { color: white; }
+        input, button { font-family: inherit; font-size: 17px; padding: 11px 16px; margin: 4px; border-radius: 30px; border: 1px solid #a78bfa; }
+        input { background: var(--card); color: var(--text); }
+        button { background: #7c3aed; color: white; border: none; cursor: pointer; }
+        #bar { max-width: 500px; height: 12px; margin: 18px auto 6px; background: var(--panel); border-radius: 10px; }
+        #fill { height: 100%; width: 0; border-radius: 10px; background: linear-gradient(90deg, #7c3aed, #ec4899); transition: 0.5s; }
+        #board { display: flex; flex-wrap: wrap; gap: 16px; padding: 20px 4%; }
+        .col { flex: 1; min-width: 220px; min-height: 300px; padding: 10px; border-radius: 18px; background: var(--panel); border-top: 6px solid; }
+        .card { margin: 12px 0; padding: 14px; border-radius: 14px; background: var(--card); cursor: grab; box-shadow: 0 3px 10px #0003; }
+        .card button { font-size: 14px; padding: 5px 14px; background: #db2777; }
+    </style>
+</head>
+<body>
+<header>
+    <h1>✨ My Applications</h1>
+    <p><a href="/portal.html">← Back to CareerNest</a></p>
+</header>
+<p>
+    <input id="company" placeholder="Company">
+    <input id="role" placeholder="Job role">
+    <button onclick="addJob()">+ Add</button>
+    <button onclick="toggleTheme()">🌓 Theme</button>
+</p>
+<div id="bar"><div id="fill"></div></div>
+<div id="info"></div>
+<div id="board"></div>
+<script>
+    const columns = { Applied: '#7c3aed', Interview: '#f59e0b', Selected: '#10b981', Rejected: '#ef4444' };
+    const get = id => document.getElementById(id);
+
+    async function load() {
+        const jobs = await (await fetch('/api/jobs')).json();
+        const board = get('board');
+        board.innerHTML = '';
+
+        for (const [status, color] of Object.entries(columns)) {
+            const list = jobs.filter(j => j.status === status);
+            const col = document.createElement('div');
+            col.className = 'col';
+            col.style.borderColor = color;
+            const title = document.createElement('h3');
+            title.textContent = status + ' (' + list.length + ')';
+            col.appendChild(title);
+            col.ondragover = e => e.preventDefault();
+            col.ondrop = async e => {
+                e.preventDefault();
+                const id = e.dataTransfer.getData('text');
+                await fetch('/api/jobs/' + id + '?status=' + status, { method: 'PUT' });
+                load();
+            };
+
+            list.forEach(job => {
+                const card = document.createElement('div');
+                card.className = 'card';
+                card.draggable = true;
+                card.ondragstart = e => e.dataTransfer.setData('text', job.id);
+                [job.company, job.role, '📅 ' + job.appliedOn].forEach((text, i) => {
+                    const line = document.createElement(i === 0 ? 'b' : 'div');
+                    line.textContent = text;
+                    card.appendChild(line);
+                });
+                const del = document.createElement('button');
+                del.textContent = 'Delete';
+                del.onclick = async () => {
+                    if (!confirm('Delete this application?')) return;
+                    await fetch('/api/jobs/' + job.id, { method: 'DELETE' });
+                    load();
+                };
+                card.appendChild(del);
+                col.appendChild(card);
+            });
+            board.appendChild(col);
+        }
+
+        const good = jobs.filter(j => j.status === 'Interview' || j.status === 'Selected').length;
+        const rate = jobs.length ? Math.round(good * 100 / jobs.length) : 0;
+        get('fill').style.width = rate + '%';
+        get('info').textContent = 'Interview or selected: ' + rate + '% of ' + jobs.length + ' applications';
+    }
+
+    async function addJob() {
+        const company = get('company').value.trim();
+        const role = get('role').value.trim();
+        if (!company || !role) return alert('Enter company and role');
+        await fetch('/api/jobs', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ company, role })
+        });
+        get('company').value = '';
+        get('role').value = '';
+        load();
+    }
+
+    function toggleTheme() {
+        const dark = document.body.classList.toggle('dark');
+        localStorage.setItem('boardTheme', dark ? 'dark' : 'light');
+    }
+    if (localStorage.getItem('boardTheme') === 'dark') document.body.classList.add('dark');
+    load();
+</script>
+</body>
+</html>
